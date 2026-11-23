@@ -2084,13 +2084,14 @@ namespace BPUtil.SimpleHttp
 		/// <returns></returns>
 		public abstract Task handleRequest(HttpProcessor p, string method, CancellationToken cancellationToken = default);
 		/// <summary>
-		/// Accepts an incoming TCP connection from a client.
+		/// <para>Accepts an incoming TCP connection from a client.</para>
+		/// <para>This is called from the listener's accept loop, so it starts processing on the thread pool and returns immediately.  Calling ProcessAsync directly would run it synchronously up to its first incomplete await, and when the request has already arrived, the awaits can all complete synchronously (as they do on .NET Core and later), so that can include all of <see cref="handleRequest"/>.  A handler that takes a long time (for example, one serving a WebSocket for as long as it stays open) would then stop the server from accepting any other connection.</para>
 		/// </summary>
 		/// <param name="processor">client processor instance containing a reference to the TcpClient.</param>
 		/// <param name="cancellationToken">A cancellation token which will be cancelled if the server is shutting down. </param>
 		protected override void AcceptClient(IProcessor processor, CancellationToken cancellationToken)
 		{
-			_ = processor.ProcessAsync(cancellationToken).ConfigureAwait(false);
+			_ = Task.Run(() => processor.ProcessAsync(cancellationToken));
 		}
 	}
 }
