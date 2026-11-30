@@ -334,6 +334,32 @@ namespace BPUtil
 		private static void RenameOver(string sourcePath, string destinationPath)
 		{
 #if NETFRAMEWORK
+			if (!Platform.IsUnix())
+			{
+				try
+				{
+					RenameOverWindows(sourcePath, destinationPath);
+					return;
+				}
+				catch (DllNotFoundException) { }
+				catch (EntryPointNotFoundException) { }
+			}
+			// Mono on Linux or macOS, which implements File.Replace with rename(), replacing the destination in one step.  (On
+			// Windows, File.Replace uses ReplaceFile, which can fail after deleting the destination, so it is not used there.)
+			File.Replace(sourcePath, destinationPath, null);
+#else
+			File.Move(sourcePath, destinationPath, true);
+#endif
+		}
+
+#if NETFRAMEWORK
+		/// <summary>
+		/// Renames a file over another with MoveFileEx.  This is a separate method so that, where kernel32.dll does not exist, the
+		/// exception from binding to it is thrown when this method is called, where <see cref="RenameOver"/> can catch it.
+		/// </summary>
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		private static void RenameOverWindows(string sourcePath, string destinationPath)
+		{
 			if (!MoveFileEx(sourcePath, destinationPath, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
 			{
 				int error = Marshal.GetLastWin32Error();
@@ -342,12 +368,8 @@ namespace BPUtil
 					throw new UnauthorizedAccessException(message);
 				throw new IOException(message, unchecked((int)0x80070000 | error));
 			}
-#else
-			File.Move(sourcePath, destinationPath, true);
-#endif
 		}
 
-#if NETFRAMEWORK
 		private const uint MOVEFILE_REPLACE_EXISTING = 0x1;
 		private const uint MOVEFILE_WRITE_THROUGH = 0x8;
 		[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
