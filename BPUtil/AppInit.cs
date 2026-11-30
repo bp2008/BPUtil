@@ -64,7 +64,7 @@ namespace BPUtil
 				options = new WindowsServiceInitOptions();
 			Directory.CreateDirectory(Globals.WritableDirectoryBase);
 			Directory.CreateDirectory(Globals.WritableDirectoryBase + "Logs/");
-			Globals.OverrideErrorFilePath(() => Globals.WritableDirectoryBase + "Logs/" + Globals.AssemblyName + "_" + DateTime.Now.Year + "_" + DateTime.Now.Month.ToString().PadLeft(2, '0') + ".txt");
+			Globals.SetLoggerMonthly(Globals.WritableDirectoryBase + "Logs/");
 			Environment.CurrentDirectory = Globals.WritableDirectoryBase;
 
 			if (options.LoggerCatchAll)

@@ -185,6 +185,36 @@ namespace BPUtil
 		public static void OverrideErrorFilePath(Func<string> newPathFn)
 		{
 			GetErrorFilePath = newPathFn;
+			MonthlyLog = null;
+		}
+		/// <summary>
+		/// <para>Makes the <see cref="Logger"/> write to a new file every month in the given directory, named <c>{AssemblyName}_{yyyy}_{MM}.txt</c> (for example <c>MyApp_2026_11.txt</c>), by calling <see cref="OverrideErrorFilePath"/>.</para>
+		/// <para>The directory is created when the first log line is written.  <see cref="Logger.StartLogCullingBackgroundThread"/> can keep the directory's monthly log files under a size limit.</para>
+		/// </summary>
+		/// <param name="directory">The directory for the log files, for example <c>Globals.WritableDirectoryBase + "Logs/"</c>.  A relative path is relative to the current directory at the time of this call.  Other files may share the directory; only this application's monthly log files are ever culled.</param>
+		public static void SetLoggerMonthly(string directory)
+		{
+			if (string.IsNullOrWhiteSpace(directory))
+				throw new ArgumentException("A directory is required.", nameof(directory));
+			string dir = Path.GetFullPath(directory).Replace('\\', '/').TrimEnd('/') + '/';
+			string prefix = AssemblyName;
+			OverrideErrorFilePath(() => dir + GetMonthlyLogFileName(prefix, DateTime.Now));
+			MonthlyLog = Tuple.Create(dir, prefix);
+		}
+		/// <summary>
+		/// The directory (with a trailing '/') given to the most recent <see cref="SetLoggerMonthly"/> call, or null if <see cref="SetLoggerMonthly"/> has not been called or <see cref="OverrideErrorFilePath"/> was called after it.
+		/// </summary>
+		public static string MonthlyLogDirectory => MonthlyLog?.Item1;
+		/// <summary>
+		/// While the logger writes monthly log files (see <see cref="SetLoggerMonthly"/>), their directory (with a trailing '/') and the part of each file's name before <c>_{yyyy}_{MM}.txt</c>.  Otherwise null.
+		/// </summary>
+		internal static volatile Tuple<string, string> MonthlyLog;
+		/// <summary>
+		/// Gets the name of the monthly log file for the given time.
+		/// </summary>
+		internal static string GetMonthlyLogFileName(string prefix, DateTime time)
+		{
+			return prefix + "_" + time.Year.ToString("0000") + "_" + time.Month.ToString("00") + ".txt";
 		}
 		/// <summary>
 		/// The BPUtil version number, not to be confused with the version number of the application this is included in.  This version number is often neglected.

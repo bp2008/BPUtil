@@ -22,7 +22,7 @@ namespace BPUtil
 		File = 2,
 		Email = 4
 	}
-	public class Logger
+	public partial class Logger
 	{
 		public static LoggingMode logType = LoggingMode.File;
 		private static object lockObj = new object();
@@ -66,20 +66,7 @@ namespace BPUtil
 						debugMessage.AppendLine(additionalInformation);
 					if (ex != null)
 						debugMessage.AppendLine(ex.ToHierarchicalString());
-					int attempts = 0;
-					while (attempts < 5)
-					{
-						try
-						{
-							File.AppendAllText(Globals.ErrorFilePath, debugMessage.ToString(), Encoding.UTF8);
-							attempts = 10;
-						}
-						catch (ThreadAbortException) { throw; }
-						catch
-						{
-							attempts++;
-						}
-					}
+					AppendToLogFile(debugMessage.ToString());
 				}
 			}
 		}
@@ -111,20 +98,42 @@ namespace BPUtil
 				}
 				if ((logType & LoggingMode.File) > 0)
 				{
-					int attempts = 0;
-					while (attempts < 5)
+					AppendToLogFile(DateTime.Now.ToString() + '\t' + message + Environment.NewLine);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Appends text to <see cref="Globals.ErrorFilePath"/>, creating its directory if needed.  The caller must hold <see cref="lockObj"/>.
+		/// </summary>
+		private static void AppendToLogFile(string text)
+		{
+			int attempts = 0;
+			while (attempts < 5)
+			{
+				string path = null;
+				try
+				{
+					path = Globals.ErrorFilePath;
+					File.AppendAllText(path, text, Encoding.UTF8);
+					return;
+				}
+				catch (ThreadAbortException) { throw; }
+				catch (DirectoryNotFoundException)
+				{
+					attempts++;
+					try
 					{
-						try
-						{
-							File.AppendAllText(Globals.ErrorFilePath, DateTime.Now.ToString() + '\t' + message + Environment.NewLine, Encoding.UTF8);
-							attempts = 10;
-						}
-						catch (ThreadAbortException) { throw; }
-						catch
-						{
-							attempts++;
-						}
+						string dir = Path.GetDirectoryName(path);
+						if (!string.IsNullOrEmpty(dir))
+							Directory.CreateDirectory(dir);
 					}
+					catch (ThreadAbortException) { throw; }
+					catch { }
+				}
+				catch
+				{
+					attempts++;
 				}
 			}
 		}
