@@ -1271,6 +1271,14 @@ namespace BPUtil.SimpleHttp
 			/// <para>If port 0 is specified during ListenerData construction, a port number will be automatically selected and this Binding will be replaced with an updated one after listening begins.</para>
 			/// </summary>
 			public Binding Binding { get; private set; }
+			/// <summary>
+			/// True while this listener's socket is bound and accepting connections.
+			/// </summary>
+			public bool IsListening { get; private set; }
+			/// <summary>
+			/// The error from the most recent failed attempt to bind the socket (e.g. a <see cref="SocketException"/> with <see cref="SocketError.AddressAlreadyInUse"/>), or null if the socket is bound or has not failed.  The listener keeps retrying while this is set.
+			/// </summary>
+			public Exception BindError { get; private set; }
 			private TcpListener tcpListener = null;
 			private HttpServerBase Server;
 			private CancellationTokenSource cts;
@@ -1317,9 +1325,14 @@ namespace BPUtil.SimpleHttp
 								}
 								tcpListener.Start();
 								addressInUseCooldown = null;
+								if (Binding.Endpoint.Port != ((IPEndPoint)tcpListener.LocalEndpoint).Port)
+									Binding = new Binding(Binding.AllowedConnectionTypes, (IPEndPoint)tcpListener.LocalEndpoint);
+								BindError = null;
+								IsListening = true;
 							}
 							catch (Exception ex)
 							{
+								BindError = ex;
 								if (ex is SocketException && ((SocketException)ex).SocketErrorCode == SocketError.AddressAlreadyInUse)
 								{
 									if (addressInUseCooldown == null || addressInUseCooldown.Finished)
@@ -1354,9 +1367,6 @@ namespace BPUtil.SimpleHttp
 									trafficType = "http and https";
 								else
 									trafficType = "unknown";
-
-								if (Binding.Endpoint.Port != ((IPEndPoint)tcpListener.LocalEndpoint).Port)
-									Binding = new Binding(Binding.AllowedConnectionTypes, (IPEndPoint)tcpListener.LocalEndpoint);
 
 								Server.SocketBound.Invoke(this, "Listening on " + Binding.Endpoint.ToString() + " for " + trafficType);
 								while (!cancellationToken.IsCancellationRequested && tcpListener.Server?.IsBound == true)
@@ -1437,6 +1447,7 @@ namespace BPUtil.SimpleHttp
 			}
 			private void StopListening()
 			{
+				IsListening = false;
 				try
 				{
 					tcpListener?.Stop();
@@ -1858,6 +1869,17 @@ namespace BPUtil.SimpleHttp
 			lock (listeners)
 			{
 				return listeners.Select(l => l.Binding).ToArray();
+			}
+		}
+		/// <summary>
+		/// Returns the listeners for the bindings currently assigned to this server, so that their status (<see cref="ListenerData.IsListening"/>, <see cref="ListenerData.BindError"/>) can be shown.  Do not call Run or Stop on them; use <see cref="SetBindings(Binding[])"/> instead.
+		/// </summary>
+		/// <returns></returns>
+		public ListenerData[] GetListeners()
+		{
+			lock (listeners)
+			{
+				return listeners.ToArray();
 			}
 		}
 

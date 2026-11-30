@@ -50,7 +50,7 @@ namespace BPUtil.SimpleHttp
 		/// <inheritdoc/>
 		public override int GetHashCode()
 		{
-			return FilePath.GetHashCode() ^ Password.GetHashCode();
+			return (FilePath?.GetHashCode() ?? 0) ^ (Password?.GetHashCode() ?? 0);
 		}
 		/// <inheritdoc/>
 		public override string ToString()
@@ -121,19 +121,26 @@ namespace BPUtil.SimpleHttp
 			CertificatePfxInfo cpi = certificateInfoProvider();
 			if (cpi != null)
 			{
-				if (!cpi.Equals(lastCertificatePfxInfo))
+				if (!cpi.Equals(lastCertificatePfxInfo) && !cpi.Equals(failedCertificatePfxInfo))
 					return true;
 
 				if (!string.IsNullOrWhiteSpace(cpi.FilePath) && (isRecheck || checkLastWriteTimeCd.Consume()))
 				{
 					DateTime lastModifiedUtc = File.GetLastWriteTimeUtc(cpi.FilePath);
-					if (cc.FileLastModifiedUTC != lastModifiedUtc)
+					if (cc.FileLastModifiedUTC != lastModifiedUtc && !(cpi.Equals(failedCertificatePfxInfo) && failedFileLastModifiedUTC == lastModifiedUtc))
 						return true;
 				}
 			}
 
 			return false;
 		}
+
+		/// <summary>
+		/// The certificate info and file timestamp of the most recent failed load, so that a file which can not be loaded (e.g. a wrong
+		/// password, or a file that is still being written) is not retried with every connection.  It is retried when either changes.
+		/// </summary>
+		private CertificatePfxInfo failedCertificatePfxInfo = null;
+		private DateTime failedFileLastModifiedUTC;
 
 		private void ReloadCertificate()
 		{
@@ -143,7 +150,21 @@ namespace BPUtil.SimpleHttp
 			FileInfo fi = new FileInfo(cpi.FilePath);
 			if (fi.Exists)
 			{
-				CachedCertificate cc = new CachedCertificate(fi, cpi.Password);
+				CachedCertificate cc;
+				try
+				{
+					cc = new CachedCertificate(fi, cpi.Password);
+				}
+				catch (Exception ex)
+				{
+					// Keep using the previous certificate (if any) rather than failing every TLS handshake.
+					if (!cpi.Equals(failedCertificatePfxInfo) || failedFileLastModifiedUTC != fi.LastWriteTimeUtc)
+						Logger.Debug(ex, "Unable to load certificate " + cpi + ".  " + (cachedCertificate == null ? "No certificate is available." : "The previously loaded certificate remains in use."));
+					failedCertificatePfxInfo = cpi;
+					failedFileLastModifiedUTC = fi.LastWriteTimeUtc;
+					return;
+				}
+				failedCertificatePfxInfo = null;
 				try
 				{
 					CertificateStoreUpdater.EnsureIntermediateCertificatesAreInStore(fi.FullName, cpi.Password);
