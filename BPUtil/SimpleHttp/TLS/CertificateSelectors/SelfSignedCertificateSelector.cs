@@ -2,6 +2,7 @@
 using System.IO;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
+using BPUtil.SimpleHttp.TLS;
 
 namespace BPUtil.SimpleHttp
 {
@@ -113,21 +114,13 @@ namespace BPUtil.SimpleHttp
 					// Load existing certificate
 					try
 					{
-#if NET10_0_OR_GREATER
-						ssl_certificate = X509CertificateLoader.LoadPkcs12FromFile(fiCert.FullName, autoCertPassword);
-#else
-						ssl_certificate = new X509Certificate2(fiCert.FullName, autoCertPassword);
-#endif
+						ssl_certificate = ServerCertificateLoader.LoadPfx(fiCert.FullName, autoCertPassword);
 					}
 					catch (Exception ex1)
 					{
 						try
 						{
-#if NET10_0_OR_GREATER
-							ssl_certificate = X509CertificateLoader.LoadPkcs12FromFile(fiCert.FullName, null);
-#else
-							ssl_certificate = new X509Certificate2(fiCert.FullName);
-#endif
+							ssl_certificate = ServerCertificateLoader.LoadPfx(fiCert.FullName, null);
 						}
 						catch
 						{
