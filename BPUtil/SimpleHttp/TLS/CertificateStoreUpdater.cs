@@ -44,15 +44,16 @@ namespace BPUtil.SimpleHttp.TLS
 		/// <param name="pfxPassword">Password for the pfx file.  Null if the file is not password-protected.</param>
 		public static void EnsureIntermediateCertificatesAreInStore(byte[] pfxFileData, string pfxPassword = null)
 		{
-			// Load the .pfx file into an X509Certificate2Collection
-			X509Certificate2Collection certificateCollection;
-#if NET10_0_OR_GREATER
-			certificateCollection = X509CertificateLoader.LoadPkcs12Collection(pfxFileData, pfxPassword, X509KeyStorageFlags.DefaultKeySet);
-#else
-			certificateCollection = new X509Certificate2Collection();
-			certificateCollection.Import(pfxFileData, pfxPassword, X509KeyStorageFlags.DefaultKeySet);
-#endif
-			EnsureIntermediateCertificatesAreInStore(certificateCollection);
+			X509Certificate2Collection col = ServerCertificateLoader.ImportCertificatesOnly(pfxFileData, pfxPassword);
+			try
+			{
+				EnsureIntermediateCertificatesAreInStore(col);
+			}
+			finally
+			{
+				foreach (X509Certificate2 c in col)
+					c.Reset();
+			}
 		}
 		/// <summary>
 		/// <para>Adds all intermediate certificates from the given pfx file to the local machine's "Intermediate Certificate Authorities" store (skips those that already exist in it).</para>
